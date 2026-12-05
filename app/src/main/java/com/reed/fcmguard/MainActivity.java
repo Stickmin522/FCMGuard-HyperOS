@@ -9,9 +9,13 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,7 +25,6 @@ import android.provider.Settings;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.style.BackgroundColorSpan;
-import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.DisplayCutout;
@@ -33,52 +36,71 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
+    private static final String STATE_THEME_PANEL = "theme_panel_open";
+    private static final String STATE_THEME_SCROLL = "theme_panel_scroll";
     private static final String[] LANGUAGE_CODES = {
             "system", "en", "zh-CN", "zh-TW", "fr", "ja", "ko", "es", "pt", "de", "ru"
     };
-    private static final String[] LANGUAGE_BUTTON_LABELS = {
-            "Language", "语言", "語言", "Langue", "言語", "언어", "Idioma", "Idioma", "Sprache", "Язык"
-    };
-    private static final long LANGUAGE_LABEL_INTERVAL_MS = 2200L;
 
     private EditText keyEdit;
     private EditText itemEdit;
     private TextView statusHeadline;
-    private TextView statusText;
+    private TextView statusMessage;
+    /** Tile slots in display order (two per row); filled most severe first. */
+    private View[] statusTiles;
     private TextView currentValueText;
     private TextView fcmAppsStatusText;
     private LinearLayout fcmAppsContainer;
     private Button languageButton;
+    private Button themeButton;
+    private ThemePanel themePanel;
     private Button scanFcmAppsBtn;
     private Switch protectionSwitch;
     private Switch notificationSwitch;
     private Switch hideRecentsSwitch;
     private Button permissionBtn;
     private RadioGroup appearanceGroup;
+    private StickyDashboardLayout dashboard;
+    private Switch glassSwitch;
+    private TextView glassSummary;
+    private boolean suppressGlassCallbacks = false;
     private boolean suppressSwitchCallbacks = false;
     private boolean suppressAppearanceCallbacks = false;
+    /** Night bit of the configuration this page was built for. */
+    private int shownNightMode;
     private boolean notificationAccessPending = false;
     private boolean fcmListExpanded = false;
+    private boolean fcmScanInFlight = false;
+    private int fcmScanGeneration = 0;
     private List<FcmAppScanner.AppEntry> scannedFcmApps;
+    private AutostartStatusReader.Status[] scannedFcmStatuses;
 
-    private final Handler languageAnimationHandler = new Handler(Looper.getMainLooper());
-    private int languageLabelIndex = 0;
-    private boolean languageAnimationRunning = false;
-    private final Runnable languageLabelTicker = new Runnable() {
-        @Override public void run() {
-            if (!languageAnimationRunning || languageButton == null) return;
-            animateToNextLanguageLabel();
-            languageAnimationHandler.postDelayed(this, LANGUAGE_LABEL_INTERVAL_MS);
-        }
-    };
+    /**
+     * Package-manager and AppOps queries for other apps are binder calls (and label
+     * loading touches their resources), so they never run on the UI thread.
+     */
+    private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            runnable.run();
+        }, "fcmguard-scan");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable notificationAccessFollowUp = new Runnable() {
         @Override public void run() {
             if (!notificationAccessPending || !hasWindowFocus()) return;
@@ -98,42 +120,77 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
+        // The palette overlays the pal_* colours of AppTheme before anything is inflated.
+        getTheme().applyStyle(Palettes.STYLES[Palettes.current(this)], true);
         super.onCreate(savedInstanceState);
+        shownNightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        // A recreated activity can keep its window, so set the background explicitly.
+        getWindow().setBackgroundDrawable(new ColorDrawable(AppColors.get(this, R.attr.pal_bg)));
         LocaleHelper.migrateLegacyPreference(this);
         configureFullEdgeToEdge();
         setContentView(R.layout.activity_main);
+        PageTransition.playPending(this);
         applySystemBarInsets();
         bindViews();
         loadConfigIntoFields();
         setupLanguagePicker();
+        setupThemePicker();
+        TextView heroTitle = findViewById(R.id.heroTitle);
+        heroTitle.setTypeface(Fonts.title());
+        heroTitle.setText(BrandText.appName(getString(R.string.app_name)));
         setupAppearance();
+        setupGlassMaterial();
         setupSwitches();
         bindActions();
-        refreshStatus(null);
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_THEME_PANEL)) {
+            // Recreated for a theme switch: keep the picker open, scrolled where it was.
+            themePanel.restoreScrollX(savedInstanceState.getInt(STATE_THEME_SCROLL, -1));
+            themePanel.show(false);
+        }
+        // refreshStatus() runs in onResume(), which always follows onCreate().
+    }
+
+    /**
+     * uiMode is handled here (see the manifest) so that a system dark-mode switch while
+     * the page follows the system crossfades like an in-app switch instead of flashing.
+     */
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int night = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (night != shownNightMode && ThemeHelper.MODE_SYSTEM.equals(ThemeHelper.getMode(this))) {
+            shownNightMode = night;
+            PageTransition.recreate(this);
+        }
+    }
+
+    @Override protected void onPause() {
+        // Android is about to recreate the page itself (see PageTransition.captureForRelaunch).
+        if (isChangingConfigurations()) PageTransition.captureForRelaunch(this);
+        super.onPause();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        // Reapply after a new task is launched from the icon or notification.
-        if (!applyRecentsVisibility(SettingsGuard.hideFromRecents(this))) {
-            toast(getString(R.string.hide_from_recents_failed));
-        }
         configureFullEdgeToEdge();
-        startLanguageButtonAnimation();
         if (SettingsGuard.isProtectionEnabled(this) &&
                 SettingsGuard.usePersistentNotification(this) &&
                 GuardService.canShowPersistentNotification(this)) {
             startProtectionService();
         }
         refreshStatus(null);
-        if (fcmListExpanded && scannedFcmApps != null && !scannedFcmApps.isEmpty()) {
-            renderFcmAppStatuses();
-        }
+        // Reapply after a new task is launched from the icon or notification.
+        applyRecentsVisibility(SettingsGuard.hideFromRecents(this));
+        recheckFcmAutostartStatuses();
+        // Battery saver may have been toggled while we were away; apply after attach so
+        // the vendor blur is set on views that already have a render node.
+        dashboard.post(this::updateGlassMaterial);
     }
 
-    @Override protected void onPause() {
-        stopLanguageButtonAnimation();
-        super.onPause();
+    @Override protected void onDestroy() {
+        fcmScanGeneration++;
+        backgroundExecutor.shutdownNow();
+        uiHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -141,8 +198,8 @@ public class MainActivity extends Activity {
         if (hasFocus) {
             configureFullEdgeToEdge();
             if (notificationAccessPending) {
-                languageAnimationHandler.removeCallbacks(notificationAccessFollowUp);
-                languageAnimationHandler.postDelayed(notificationAccessFollowUp, 250L);
+                uiHandler.removeCallbacks(notificationAccessFollowUp);
+                uiHandler.postDelayed(notificationAccessFollowUp, 250L);
             }
         }
     }
@@ -151,17 +208,26 @@ public class MainActivity extends Activity {
         keyEdit = findViewById(R.id.keyEdit);
         itemEdit = findViewById(R.id.itemEdit);
         statusHeadline = findViewById(R.id.statusHeadline);
-        statusText = findViewById(R.id.statusText);
+        statusMessage = findViewById(R.id.statusMessage);
+        statusTiles = new View[] {
+                findViewById(R.id.statusTile1), findViewById(R.id.statusTile2),
+                findViewById(R.id.statusTile3), findViewById(R.id.statusTile4),
+                findViewById(R.id.statusTile5), findViewById(R.id.statusTile6)
+        };
         currentValueText = findViewById(R.id.currentValueText);
         fcmAppsStatusText = findViewById(R.id.fcmAppsStatusText);
         fcmAppsContainer = findViewById(R.id.fcmAppsContainer);
         languageButton = findViewById(R.id.languageButton);
+        themeButton = findViewById(R.id.themeButton);
         scanFcmAppsBtn = findViewById(R.id.scanFcmAppsBtn);
         protectionSwitch = findViewById(R.id.protectionSwitch);
         notificationSwitch = findViewById(R.id.notificationSwitch);
         hideRecentsSwitch = findViewById(R.id.hideRecentsSwitch);
         permissionBtn = findViewById(R.id.permissionBtn);
         appearanceGroup = findViewById(R.id.appearanceGroup);
+        dashboard = findViewById(R.id.root);
+        glassSwitch = findViewById(R.id.glassSwitch);
+        glassSummary = findViewById(R.id.glassSummary);
     }
 
     private void loadConfigIntoFields() {
@@ -170,7 +236,9 @@ public class MainActivity extends Activity {
     }
 
     private void setupLanguagePicker() {
-        languageButton.setText(LANGUAGE_BUTTON_LABELS[0]);
+        String languageName = currentLanguageName();
+        languageButton.setText(languageName);
+        languageButton.setContentDescription(getString(R.string.language) + ": " + languageName);
         languageButton.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33) {
                 try {
@@ -186,43 +254,21 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void startLanguageButtonAnimation() {
-        if (languageButton == null || languageAnimationRunning) return;
-        languageAnimationRunning = true;
-        languageAnimationHandler.removeCallbacks(languageLabelTicker);
-        languageAnimationHandler.postDelayed(languageLabelTicker, LANGUAGE_LABEL_INTERVAL_MS);
-    }
-
-    private void stopLanguageButtonAnimation() {
-        languageAnimationRunning = false;
-        languageAnimationHandler.removeCallbacks(languageLabelTicker);
-        if (languageButton != null) {
-            languageButton.animate().cancel();
-            languageButton.setAlpha(1f);
-            languageButton.setTranslationY(0f);
+    /** Native name of the language the UI is actually shown in (resolves "system"). */
+    private String currentLanguageName() {
+        String code = LocaleHelper.getLanguage(this);
+        if ("system".equals(code)) {
+            java.util.Locale shown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    ? getResources().getConfiguration().getLocales().get(0)
+                    : getResources().getConfiguration().locale;
+            code = LocaleHelper.normalize(shown == null ? null : shown.toLanguageTag());
+            if ("system".equals(code)) code = "en"; // Unsupported locales fall back to English.
         }
-    }
-
-    private void animateToNextLanguageLabel() {
-        if (languageButton == null) return;
-        languageLabelIndex = (languageLabelIndex + 1) % LANGUAGE_BUTTON_LABELS.length;
-        languageButton.animate().cancel();
-        languageButton.animate()
-                .alpha(0f)
-                .translationY(-dp(3))
-                .setDuration(140L)
-                .withEndAction(() -> {
-                    if (!languageAnimationRunning || languageButton == null) return;
-                    languageButton.setText(LANGUAGE_BUTTON_LABELS[languageLabelIndex]);
-                    languageButton.setAlpha(0f);
-                    languageButton.setTranslationY(dp(3));
-                    languageButton.animate()
-                            .alpha(1f)
-                            .translationY(0f)
-                            .setDuration(180L)
-                            .start();
-                })
-                .start();
+        String[] names = getResources().getStringArray(R.array.language_entries);
+        for (int i = 1; i < LANGUAGE_CODES.length && i < names.length; i++) {
+            if (LANGUAGE_CODES[i].equals(code)) return names[i];
+        }
+        return getString(R.string.language);
     }
 
     private void showLegacyLanguagePicker() {
@@ -238,18 +284,68 @@ public class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.language)
                 .setSingleChoiceItems(R.array.language_entries, checked, (d, which) -> {
-                    if (which >= 0 && which < LANGUAGE_CODES.length) {
-                        LocaleHelper.setLanguage(this, LANGUAGE_CODES[which]);
-                    }
                     d.dismiss();
-                    if (Build.VERSION.SDK_INT < 33) recreate();
+                    if (which < 0 || which >= LANGUAGE_CODES.length || LANGUAGE_CODES[which].equals(lang)) {
+                        return;
+                    }
+                    LocaleHelper.setLanguage(this, LANGUAGE_CODES[which]);
+                    if (Build.VERSION.SDK_INT < 33) PageTransition.recreate(this);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         dialog.show();
     }
 
+    private void setupThemePicker() {
+        int index = Palettes.current(this);
+        themeButton.setContentDescription(
+                getString(R.string.theme_title) + ": " + getString(Palettes.NAMES[index]));
+        themePanel = new ThemePanel(this, themeButton, this::onThemePicked);
+        themeButton.setOnClickListener(v -> themePanel.show(true));
+    }
+
+    /**
+     * Applies a theme with the panel left open: the page is recreated under the same
+     * crossfade and the panel comes back, so themes can be compared one after another.
+     */
+    private void onThemePicked(int index) {
+        if (index == Palettes.current(this)) return;
+        ThemeHelper.setPalette(this, Palettes.IDS[index]);
+        themePanel.select(index);
+        PageTransition.recreate(this);
+    }
+
+    @Override public void onBackPressed() {
+        if (themePanel != null && themePanel.isOpen()) {
+            themePanel.dismiss();
+            return;
+        }
+        if (SettingsGuard.hideFromRecents(this)) {
+            // Keep the task warm in background while hidden from recent tasks.
+            moveTaskToBack(true);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_THEME_PANEL, themePanel != null && themePanel.isOpen());
+        if (themePanel != null) outState.putInt(STATE_THEME_SCROLL, themePanel.scrollX());
+    }
+
     private void setupAppearance() {
+        // Segment labels: primary when selected, secondary otherwise (palette-aware).
+        ColorStateList segmentText = new ColorStateList(
+                new int[][] {{android.R.attr.state_checked}, {}},
+                new int[] {
+                        AppColors.get(this, R.attr.pal_text_primary),
+                        AppColors.get(this, R.attr.pal_text_secondary)
+                });
+        for (int id : new int[] {R.id.themeSystem, R.id.themeLight, R.id.themeDark}) {
+            ((RadioButton) findViewById(id)).setTextColor(segmentText);
+        }
+
         String mode = ThemeHelper.getMode(this);
         suppressAppearanceCallbacks = true;
         if (ThemeHelper.MODE_DARK.equals(mode)) {
@@ -270,9 +366,34 @@ public class MainActivity extends Activity {
 
             if (!next.equals(ThemeHelper.getMode(this))) {
                 ThemeHelper.setMode(this, next);
-                recreate();
+                PageTransition.recreate(this);
             }
         });
+    }
+
+    private void setupGlassMaterial() {
+        boolean supported = HyperOsMaterial.isDeviceSupported();
+        suppressGlassCallbacks = true;
+        glassSwitch.setChecked(supported && ThemeHelper.isGlassEnabled(this));
+        suppressGlassCallbacks = false;
+        glassSwitch.setEnabled(supported);
+        glassSummary.setText(supported
+                ? R.string.glass_material_summary
+                : R.string.glass_material_unavailable);
+
+        glassSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
+            if (suppressGlassCallbacks) return;
+            ThemeHelper.setGlassEnabled(this, checked);
+            PageTransition.crossfade(this, dashboard.glassRegionBottomInWindow(), this::updateGlassMaterial);
+        });
+    }
+
+    private void updateGlassMaterial() {
+        if (isFinishing() || isDestroyed()) return;
+        boolean wanted = HyperOsMaterial.isDeviceSupported() &&
+                ThemeHelper.isGlassEnabled(this) &&
+                HyperOsMaterial.isAllowedNow(this);
+        dashboard.setGlassMaterial(wanted);
     }
 
     private void setupSwitches() {
@@ -321,7 +442,7 @@ public class MainActivity extends Activity {
                 ensurePersistentNotificationAccess();
             } else {
                 notificationAccessPending = false;
-                languageAnimationHandler.removeCallbacks(notificationAccessFollowUp);
+                uiHandler.removeCallbacks(notificationAccessFollowUp);
             }
             if (SettingsGuard.isProtectionEnabled(this)) startProtectionService();
             refreshStatus(null);
@@ -337,21 +458,29 @@ public class MainActivity extends Activity {
                 suppressSwitchCallbacks = false;
                 toast(getString(R.string.hide_from_recents_failed));
             }
+            refreshStatus(null);
         });
     }
 
     private boolean applyRecentsVisibility(boolean hidden) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return true;
         // Change only this UI task; do not remove the task or stop GuardService.
         ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (manager == null) return false;
         try {
-            for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                if (task.getTaskInfo().id == getTaskId()) {
+            List<ActivityManager.AppTask> tasks = manager.getAppTasks();
+            if (tasks == null || tasks.isEmpty()) return false;
+            int myTaskId = getTaskId();
+            for (ActivityManager.AppTask task : tasks) {
+                ActivityManager.RecentTaskInfo info = task.getTaskInfo();
+                if (info != null && info.id == myTaskId) {
                     task.setExcludeFromRecents(hidden);
                     return true;
                 }
             }
-        } catch (RuntimeException e) {
+            tasks.get(0).setExcludeFromRecents(hidden);
+            return true;
+        } catch (Throwable e) {
             Log.w("FCMGuard", "Unable to update Recents visibility", e);
         }
         return false;
@@ -368,7 +497,7 @@ public class MainActivity extends Activity {
 
         permissionBtn.setOnClickListener(v -> openWriteSettings());
 
-        findViewById(R.id.repairBtn).setOnClickListener(v -> {
+        findViewById(R.id.protectNowBtn).setOnClickListener(v -> {
             SettingsGuard.saveConfig(this, keyEdit.getText().toString(), itemEdit.getText().toString());
             SettingsGuard.Result result = SettingsGuard.repair(this);
             if (result.changed) FcmReconnect.kick(this);
@@ -391,7 +520,9 @@ public class MainActivity extends Activity {
     }
 
     private void toggleFcmAppsList() {
+        if (fcmScanInFlight) return;
         if (fcmListExpanded) {
+            fcmScanGeneration++; // Drop any in-flight background re-check.
             fcmListExpanded = false;
             fcmAppsContainer.setVisibility(View.GONE);
             fcmAppsStatusText.setVisibility(View.GONE);
@@ -402,12 +533,42 @@ public class MainActivity extends Activity {
     }
 
     private void scanFcmApps() {
-        scannedFcmApps = FcmAppScanner.scan(this);
+        final int generation = ++fcmScanGeneration;
+        final Context appContext = getApplicationContext();
+        fcmScanInFlight = true;
+        scanFcmAppsBtn.setEnabled(false);
+        scanFcmAppsBtn.setText(R.string.scanning_fcm_apps);
+        fcmAppsStatusText.setVisibility(View.VISIBLE);
+        fcmAppsStatusText.setText(R.string.scanning_fcm_apps);
+
+        boolean queued = runInBackground(() -> {
+            List<FcmAppScanner.AppEntry> apps = FcmAppScanner.scan(appContext);
+            AutostartStatusReader.Status[] statuses = readAutostartStatuses(appContext, apps);
+            runOnUiThread(() -> onFcmScanFinished(generation, apps, statuses));
+        });
+        if (!queued) {
+            fcmScanInFlight = false;
+            scanFcmAppsBtn.setEnabled(true);
+            updateScanButton(false);
+            fcmAppsStatusText.setVisibility(View.GONE);
+        }
+    }
+
+    private void onFcmScanFinished(
+            int generation,
+            List<FcmAppScanner.AppEntry> apps,
+            AutostartStatusReader.Status[] statuses) {
+        if (isFinishing() || isDestroyed() || generation != fcmScanGeneration) return;
+
+        fcmScanInFlight = false;
+        scanFcmAppsBtn.setEnabled(true);
+        scannedFcmApps = apps;
+        scannedFcmStatuses = statuses;
         fcmListExpanded = true;
         fcmAppsStatusText.setVisibility(View.VISIBLE);
         updateScanButton(true);
 
-        if (scannedFcmApps.isEmpty()) {
+        if (apps.isEmpty()) {
             fcmAppsContainer.removeAllViews();
             fcmAppsContainer.setVisibility(View.GONE);
             fcmAppsStatusText.setText(R.string.no_fcm_apps);
@@ -417,20 +578,63 @@ public class MainActivity extends Activity {
         renderFcmAppStatuses();
     }
 
+    /**
+     * Autostart can be changed in HyperOS while FCM Guard is in the background. Re-read
+     * the states off the UI thread and rebuild the rows only when something changed.
+     */
+    private void recheckFcmAutostartStatuses() {
+        if (!fcmListExpanded || fcmScanInFlight ||
+                scannedFcmApps == null || scannedFcmApps.isEmpty()) {
+            return;
+        }
+        final int generation = ++fcmScanGeneration;
+        final List<FcmAppScanner.AppEntry> apps = scannedFcmApps;
+        final Context appContext = getApplicationContext();
+        runInBackground(() -> {
+            AutostartStatusReader.Status[] statuses = readAutostartStatuses(appContext, apps);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != fcmScanGeneration ||
+                        apps != scannedFcmApps) {
+                    return;
+                }
+                if (Arrays.equals(statuses, scannedFcmStatuses)) return;
+                scannedFcmStatuses = statuses;
+                renderFcmAppStatuses();
+            });
+        });
+    }
+
+    private static AutostartStatusReader.Status[] readAutostartStatuses(
+            Context context, List<FcmAppScanner.AppEntry> apps) {
+        AutostartStatusReader.Status[] statuses = new AutostartStatusReader.Status[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            FcmAppScanner.AppEntry app = apps.get(i);
+            statuses[i] = AutostartStatusReader.check(context, app.packageName, app.uid);
+        }
+        return statuses;
+    }
+
+    private boolean runInBackground(Runnable task) {
+        try {
+            backgroundExecutor.execute(task);
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            return false;
+        }
+    }
+
     private void renderFcmAppStatuses() {
         if (scannedFcmApps == null || scannedFcmApps.isEmpty()) return;
+        AutostartStatusReader.Status[] statuses = scannedFcmStatuses;
+        if (statuses == null || statuses.length != scannedFcmApps.size()) return;
 
         fcmAppsContainer.removeAllViews();
         int enabledCount = 0;
         int attentionCount = 0;
         int unknownCount = 0;
 
-        AutostartStatusReader.Status[] statuses =
-                new AutostartStatusReader.Status[scannedFcmApps.size()];
         for (int i = 0; i < scannedFcmApps.size(); i++) {
-            AutostartStatusReader.Status status =
-                    AutostartStatusReader.check(this, scannedFcmApps.get(i).packageName);
-            statuses[i] = status;
+            AutostartStatusReader.Status status = statuses[i];
             if (status == AutostartStatusReader.Status.ENABLED) {
                 enabledCount++;
             } else if (status == AutostartStatusReader.Status.PARTIAL ||
@@ -453,16 +657,29 @@ public class MainActivity extends Activity {
                 R.string.fcm_apps_status_summary,
                 scannedFcmApps.size(), enabledCount, attentionCount, unknownCount));
 
-        for (int i = 0; i < scannedFcmApps.size(); i++) {
-            addFcmAppRow(scannedFcmApps.get(i), statuses[i]);
+        // Attention first (Disabled, Partial), then Unknown, then Enabled; the scan
+        // order (alphabetical) is kept inside each group.
+        Integer[] order = new Integer[scannedFcmApps.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        Arrays.sort(order, (a, b) -> Integer.compare(
+                attentionRank(statuses[a]), attentionRank(statuses[b])));
+        for (int index : order) {
+            addFcmAppRow(scannedFcmApps.get(index), statuses[index]);
         }
+    }
+
+    private static int attentionRank(AutostartStatusReader.Status status) {
+        if (status == AutostartStatusReader.Status.DISABLED) return 0;
+        if (status == AutostartStatusReader.Status.PARTIAL) return 1;
+        if (status == AutostartStatusReader.Status.UNKNOWN) return 2;
+        return 3;
     }
 
     private void updateScanButton(boolean expanded) {
         if (scanFcmAppsBtn == null) return;
         if (expanded) {
             scanFcmAppsBtn.setText(R.string.collapse_fcm_apps);
-            scanFcmAppsBtn.setTextColor(getResources().getColor(R.color.blue));
+            scanFcmAppsBtn.setTextColor(AppColors.get(this, R.attr.pal_blue));
             scanFcmAppsBtn.setBackgroundResource(R.drawable.secondary_button_bg);
         } else {
             scanFcmAppsBtn.setText(R.string.scan_fcm_apps);
@@ -476,7 +693,16 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(7), 0, dp(7));
+        row.setPadding(dp(4), dp(8), dp(2), dp(8));
+        row.setMinimumHeight(dp(52));
+        row.setBackground(selectableItemBackground());
+        row.setClickable(true);
+        row.setContentDescription(app.label + ", " + getString(autostartStatusText(autostartStatus)));
+        row.setOnClickListener(v -> {
+            if (!HyperOsSettings.openAppPermissionEditor(this, app.packageName)) {
+                toast(getString(R.string.app_settings_unavailable));
+            }
+        });
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -485,7 +711,7 @@ public class MainActivity extends Activity {
 
         TextView label = new TextView(this);
         label.setText(app.label);
-        label.setTextColor(getResources().getColor(R.color.text_primary));
+        label.setTextColor(AppColors.get(this, R.attr.pal_text_primary));
         label.setTextSize(14f);
         label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         label.setMaxLines(1);
@@ -493,8 +719,8 @@ public class MainActivity extends Activity {
 
         TextView packageName = new TextView(this);
         packageName.setText(app.packageName);
-        packageName.setTextColor(getResources().getColor(R.color.text_secondary));
-        packageName.setTextSize(10.5f);
+        packageName.setTextColor(AppColors.get(this, R.attr.pal_text_secondary));
+        packageName.setTextSize(12f);
         packageName.setMaxLines(1);
         packageName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         packageName.setPadding(0, dp(2), dp(8), 0);
@@ -505,7 +731,7 @@ public class MainActivity extends Activity {
 
         TextView badge = new TextView(this);
         badge.setText(autostartStatusText(autostartStatus));
-        badge.setTextColor(getResources().getColor(autostartStatusTextColor(autostartStatus)));
+        badge.setTextColor(AppColors.get(this, autostartStatusTextColor(autostartStatus)));
         badge.setTextSize(11.5f);
         badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         badge.setGravity(Gravity.CENTER);
@@ -516,12 +742,26 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        TextView chevron = new TextView(this);
+        chevron.setText("›");
+        chevron.setTextColor(AppColors.get(this, R.attr.pal_text_secondary));
+        chevron.setTextSize(20f);
+        chevron.setPadding(dp(8), 0, dp(4), dp(2));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(chevron);
+
         fcmAppsContainer.addView(row);
 
         View divider = new View(this);
-        divider.setBackgroundColor(getResources().getColor(R.color.divider));
+        divider.setBackgroundColor(AppColors.get(this, R.attr.pal_divider));
         fcmAppsContainer.addView(divider, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+    }
+
+    private android.graphics.drawable.Drawable selectableItemBackground() {
+        android.util.TypedValue value = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, value, true);
+        return getResources().getDrawable(value.resourceId, getTheme());
     }
 
     private int autostartStatusText(AutostartStatusReader.Status status) {
@@ -532,25 +772,25 @@ public class MainActivity extends Activity {
     }
 
     private int autostartStatusTextColor(AutostartStatusReader.Status status) {
-        if (status == AutostartStatusReader.Status.ENABLED) return R.color.green;
-        if (status == AutostartStatusReader.Status.PARTIAL) return R.color.yellow;
-        if (status == AutostartStatusReader.Status.DISABLED) return R.color.red;
-        return R.color.text_secondary;
+        if (status == AutostartStatusReader.Status.ENABLED) return R.attr.pal_badge_text_green;
+        if (status == AutostartStatusReader.Status.PARTIAL) return R.attr.pal_badge_text_yellow;
+        if (status == AutostartStatusReader.Status.DISABLED) return R.attr.pal_badge_text_red;
+        return R.attr.pal_badge_text_neutral;
     }
 
     private GradientDrawable makeStatusBadgeBackground(AutostartStatusReader.Status status) {
         int color;
         if (status == AutostartStatusReader.Status.ENABLED) {
-            color = R.color.status_value_green_bg;
+            color = R.attr.pal_status_value_green_bg;
         } else if (status == AutostartStatusReader.Status.PARTIAL) {
-            color = R.color.status_value_yellow_bg;
+            color = R.attr.pal_status_value_yellow_bg;
         } else if (status == AutostartStatusReader.Status.DISABLED) {
-            color = R.color.status_value_red_bg;
+            color = R.attr.pal_status_value_red_bg;
         } else {
-            color = R.color.status_value_neutral_bg;
+            color = R.attr.pal_status_value_neutral_bg;
         }
         GradientDrawable background = new GradientDrawable();
-        background.setColor(getResources().getColor(color));
+        background.setColor(AppColors.get(this, color));
         background.setCornerRadius(dp(12));
         return background;
     }
@@ -579,9 +819,9 @@ public class MainActivity extends Activity {
         }
 
         notificationAccessPending = true;
-        languageAnimationHandler.removeCallbacks(notificationAccessFollowUp);
+        uiHandler.removeCallbacks(notificationAccessFollowUp);
         if (createdNow) {
-            languageAnimationHandler.postDelayed(notificationAccessFollowUp, 900L);
+            uiHandler.postDelayed(notificationAccessFollowUp, 900L);
         } else {
             notificationAccessPending = false;
             openNotificationSettings();
@@ -665,90 +905,171 @@ public class MainActivity extends Activity {
         hideRecentsSwitch.setChecked(SettingsGuard.hideFromRecents(this));
         suppressSwitchCallbacks = false;
 
-        if (enabled && canWrite && present) {
-            statusHeadline.setText(R.string.status_protected);
-            statusHeadline.setTextColor(getResources().getColor(R.color.green));
-        } else if (canWrite && present) {
-            statusHeadline.setText(R.string.status_ready);
-            statusHeadline.setTextColor(getResources().getColor(R.color.blue));
+        // FCM Guard itself must not be frozen by HyperOS, or nothing repairs the whitelist
+        // when GMS is removed: it should be on the no-restrict list (HyperOS keeps apps set
+        // to battery "No restrictions" there) and its Autostart must not be off. An
+        // unreadable Autostart state is not treated as off.
+        String self = getPackageName();
+        boolean selfWhitelisted = SettingsGuard.containsPackage(current, self);
+        AutostartStatusReader.Status selfAutostart = AutostartStatusReader.check(this, self);
+        boolean selfAutostartOff = selfAutostart == AutostartStatusReader.Status.DISABLED ||
+                selfAutostart == AutostartStatusReader.Status.PARTIAL;
+        boolean selfOk = selfWhitelisted && !selfAutostartOff;
+
+        if (enabled && canWrite && present && selfOk) {
+            setHeadline(R.string.status_protected, R.attr.pal_green, R.drawable.ic_status_protected);
+        } else if (canWrite && present && selfOk) {
+            setHeadline(R.string.status_ready, R.attr.pal_blue, R.drawable.ic_status_ready);
         } else {
-            statusHeadline.setText(R.string.status_attention);
-            statusHeadline.setTextColor(getResources().getColor(R.color.red));
+            setHeadline(R.string.status_attention, R.attr.pal_red, R.drawable.ic_status_attention);
         }
 
-        SpannableStringBuilder status = new SpannableStringBuilder();
-        if (firstLine != null && !firstLine.trim().isEmpty()) {
-            status.append("✓ ").append(firstLine).append("\n");
-        }
-        appendStatusValueLine(
-                status,
-                canWrite ? getString(R.string.status_granted) : getString(R.string.status_not_granted),
-                canWrite ? R.color.status_value_green_bg : R.color.status_value_red_bg
-        );
-        status.append('\n');
-        appendStatusValueLine(
-                status,
-                enabled ? getString(R.string.status_enabled) : getString(R.string.status_disabled),
-                enabled ? R.color.status_value_green_bg : R.color.status_value_yellow_bg
-        );
-        status.append('\n');
-        appendStatusValueLine(
-                status,
-                present ? getString(R.string.present_yes) : getString(R.string.present_no),
-                present ? R.color.status_value_green_bg : R.color.status_value_red_bg
-        );
-        status.append('\n');
+        boolean hasMessage = firstLine != null && !firstLine.trim().isEmpty();
+        statusMessage.setVisibility(hasMessage ? View.VISIBLE : View.GONE);
+        if (hasMessage) statusMessage.setText(firstLine.trim());
+
+        int autostartTone = selfAutostart == AutostartStatusReader.Status.ENABLED ? TONE_GOOD
+                : selfAutostart == AutostartStatusReader.Status.UNKNOWN ? TONE_NEUTRAL : TONE_BAD;
         boolean visibleForeground = notification && enabled && GuardService.canShowPersistentNotification(this);
-        appendStatusValueLine(
-                status,
-                visibleForeground
-                        ? getString(R.string.notification_mode_foreground)
-                        : getString(R.string.notification_mode_quiet),
-                visibleForeground ? R.color.status_value_green_bg : R.color.status_value_yellow_bg
-        );
-        statusText.setText(status);
+
+        java.util.List<StatusItem> items = new java.util.ArrayList<>();
+        items.add(new StatusItem(R.string.status_label_permission,
+                canWrite ? R.string.status_value_granted : R.string.status_value_not_granted,
+                canWrite ? TONE_GOOD : TONE_BAD,
+                canWrite ? null : v -> openWriteSettings()));
+        items.add(new StatusItem(R.string.status_label_protection,
+                enabled ? R.string.status_value_enabled : R.string.status_value_disabled,
+                enabled ? TONE_GOOD : TONE_WARN, null));
+        items.add(new StatusItem(R.string.status_label_required_item,
+                present ? R.string.status_value_yes : R.string.status_value_no,
+                present ? TONE_GOOD : TONE_BAD, null));
+        items.add(new StatusItem(R.string.status_label_background_mode,
+                visibleForeground ? R.string.status_value_foreground : R.string.status_value_quiet,
+                visibleForeground ? TONE_GOOD : TONE_WARN, null));
+        items.add(new StatusItem(R.string.status_label_self_whitelist,
+                selfWhitelisted ? R.string.status_value_yes : R.string.status_value_no,
+                selfWhitelisted ? TONE_GOOD : TONE_BAD,
+                selfWhitelisted ? null : v -> openOwnBatterySettings()));
+        items.add(new StatusItem(R.string.status_label_self_autostart,
+                autostartStatusText(selfAutostart), autostartTone,
+                autostartTone == TONE_GOOD ? null : v -> openOwnAutostartSettings()));
+        // Most severe first (stable), so the row left on top of the collapsed stack is
+        // the one that needs attention.
+        java.util.Collections.sort(items, (x, y) -> Integer.compare(severity(x.tone), severity(y.tone)));
+        for (int i = 0; i < statusTiles.length && i < items.size(); i++) {
+            StatusItem item = items.get(i);
+            bindStatusRow(statusTiles[i], item.labelRes, item.valueRes, item.tone, item.action);
+        }
         currentValueText.setText(buildWhitelistValue(current));
         permissionBtn.setVisibility(canWrite ? View.GONE : View.VISIBLE);
     }
 
-    private void appendStatusValueLine(SpannableStringBuilder out, String text, int backgroundColorRes) {
-        int lineStart = out.length();
-        out.append(text);
-        int lineEnd = out.length();
+    private void setHeadline(int textRes, int colorRes, int iconRes) {
+        statusHeadline.setText(textRes);
+        statusHeadline.setTextColor(AppColors.get(this, colorRes));
+        statusHeadline.setCompoundDrawablesRelativeWithIntrinsicBounds(iconRes, 0, 0, 0);
+    }
 
-        int separator = Math.max(text.lastIndexOf(':'), text.lastIndexOf('：'));
-        int valueOffset = separator >= 0 ? separator + 1 : 0;
-        while (valueOffset < text.length() && Character.isWhitespace(text.charAt(valueOffset))) {
-            valueOffset++;
+    private static final int TONE_GOOD = 0;
+    private static final int TONE_WARN = 1;
+    private static final int TONE_BAD = 2;
+    private static final int TONE_NEUTRAL = 3;
+
+    private static final class StatusItem {
+        final int labelRes;
+        final int valueRes;
+        final int tone;
+        final View.OnClickListener action;
+
+        StatusItem(int labelRes, int valueRes, int tone, View.OnClickListener action) {
+            this.labelRes = labelRes;
+            this.valueRes = valueRes;
+            this.tone = tone;
+            this.action = action;
         }
-        int valueStart = lineStart + valueOffset;
-        if (valueStart >= lineEnd) return;
+    }
 
-        out.setSpan(
-                new BackgroundColorSpan(getResources().getColor(backgroundColorRes)),
-                valueStart,
-                lineEnd,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-        );
-        out.setSpan(
-                new ForegroundColorSpan(getResources().getColor(R.color.text_primary)),
-                valueStart,
-                lineEnd,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-        );
-        out.setSpan(
-                new StyleSpan(Typeface.BOLD),
-                valueStart,
-                lineEnd,
-                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-        );
+    private static int severity(int tone) {
+        if (tone == TONE_BAD) return 0;
+        if (tone == TONE_WARN) return 1;
+        if (tone == TONE_NEUTRAL) return 2;
+        return 3;
+    }
+
+    /** The tint composited over the card surface: opaque, so stacked rows hide each other. */
+    private int opaqueTint(int tintRes) {
+        int tint = AppColors.get(this, tintRes);
+        int base = AppColors.get(this, R.attr.pal_surface);
+        float a = Color.alpha(tint) / 255f;
+        return Color.rgb(
+                Math.round(Color.red(tint) * a + Color.red(base) * (1f - a)),
+                Math.round(Color.green(tint) * a + Color.green(base) * (1f - a)),
+                Math.round(Color.blue(tint) * a + Color.blue(base) * (1f - a)));
+    }
+
+    /**
+     * One status item as a compact rounded tile tinted by its state. Tiles with an
+     * action get ripple feedback and a chevron, and open the setting that fixes them.
+     */
+    private void bindStatusRow(View row, int labelRes, int valueRes, int tone,
+            View.OnClickListener action) {
+        TextView label = row.findViewById(R.id.statusRowLabel);
+        TextView value = row.findViewById(R.id.statusRowValue);
+        TextView chevron = row.findViewById(R.id.statusRowChevron);
+        int tintRes = tone == TONE_GOOD ? R.attr.pal_status_value_green_bg
+                : tone == TONE_WARN ? R.attr.pal_status_value_yellow_bg
+                : tone == TONE_NEUTRAL ? R.attr.pal_status_value_neutral_bg : R.attr.pal_status_value_red_bg;
+        int valueColorRes = tone == TONE_GOOD ? R.attr.pal_badge_text_green
+                : tone == TONE_WARN ? R.attr.pal_badge_text_yellow
+                : tone == TONE_NEUTRAL ? R.attr.pal_badge_text_neutral : R.attr.pal_badge_text_red;
+
+        label.setText(labelRes);
+        value.setText(valueRes);
+        value.setTextColor(AppColors.get(this, valueColorRes));
+        chevron.setTextColor(AppColors.get(this, valueColorRes));
+        chevron.setVisibility(action != null ? View.VISIBLE : View.GONE);
+
+        GradientDrawable bar = new GradientDrawable();
+        bar.setColor(opaqueTint(tintRes));
+        bar.setCornerRadius(dp(10));
+        if (action != null) {
+            row.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(
+                            AppColors.get(this, R.attr.pal_ripple_neutral)),
+                    bar, null));
+            row.setOnClickListener(action);
+        } else {
+            row.setBackground(bar);
+            row.setOnClickListener(null);
+            row.setClickable(false);
+        }
+    }
+
+    private void openOwnBatterySettings() {
+        if (!HyperOsSettings.openBatterySettings(this, getPackageName(), getString(R.string.app_name))) {
+            toast(getString(R.string.app_settings_unavailable));
+        }
+    }
+
+    private void openOwnAutostartSettings() {
+        if (!HyperOsSettings.openAppPermissionEditor(this, getPackageName()) &&
+                !HyperOsSettings.openAutoStartManager(this)) {
+            toast(getString(R.string.autostart_manager_unavailable));
+        }
+    }
+
+    private GradientDrawable makePill(int colorRes, int radiusPx) {
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(AppColors.get(this, colorRes));
+        pill.setCornerRadius(radiusPx);
+        return pill;
     }
 
     private CharSequence buildWhitelistValue(String current) {
         if (current == null || current.trim().isEmpty()) {
             SpannableStringBuilder missing = new SpannableStringBuilder(getString(R.string.missing_current));
             missing.setSpan(
-                    new BackgroundColorSpan(getResources().getColor(R.color.status_value_red_bg)),
+                    new BackgroundColorSpan(AppColors.get(this, R.attr.pal_status_value_red_bg)),
                     0,
                     missing.length(),
                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -769,7 +1090,7 @@ public class MainActivity extends Activity {
             int colorRes = packageChipColor(packageName);
             if (colorRes != 0) {
                 out.setSpan(
-                        new BackgroundColorSpan(getResources().getColor(colorRes)),
+                        new BackgroundColorSpan(AppColors.get(this, colorRes)),
                         start,
                         end,
                         Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -786,27 +1107,38 @@ public class MainActivity extends Activity {
     }
 
     private int packageChipColor(String packageName) {
-        if ("com.google.android.gms".equals(packageName)) return R.color.status_value_blue_bg;
-        if (getPackageName().equals(packageName)) return R.color.status_value_purple_bg;
+        if ("com.google.android.gms".equals(packageName)) return R.attr.pal_status_value_blue_bg;
+        if (getPackageName().equals(packageName)) return R.attr.pal_status_value_purple_bg;
         return 0;
     }
 
+    /**
+     * Called from onCreate(), onResume() and onWindowFocusChanged() because HyperOS can
+     * reset legacy-target windows after returning from system settings. Every setter is
+     * guarded so the common case (nothing changed) costs no window-manager round trip.
+     */
     @SuppressWarnings("deprecation")
     private void configureFullEdgeToEdge() {
         Window window = getWindow();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            window.clearFlags(
-                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS |
-                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
-            );
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
+            int translucent = WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS |
+                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION;
+            int currentFlags = window.getAttributes().flags;
+            if ((currentFlags & translucent) != 0) window.clearFlags(translucent);
+            if ((currentFlags & WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) == 0) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            }
+            if (window.getStatusBarColor() != Color.TRANSPARENT) {
+                window.setStatusBarColor(Color.TRANSPARENT);
+            }
+            if (window.getNavigationBarColor() != Color.TRANSPARENT) {
+                window.setNavigationBarColor(Color.TRANSPARENT);
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.setStatusBarContrastEnforced(false);
-            window.setNavigationBarContrastEnforced(false);
+            if (window.isStatusBarContrastEnforced()) window.setStatusBarContrastEnforced(false);
+            if (window.isNavigationBarContrastEnforced()) window.setNavigationBarContrastEnforced(false);
         }
 
         boolean dark = ThemeHelper.isDark(this);
@@ -819,7 +1151,8 @@ public class MainActivity extends Activity {
         if (!dark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
-        window.getDecorView().setSystemUiVisibility(flags);
+        View decor = window.getDecorView();
+        if (decor.getSystemUiVisibility() != flags) decor.setSystemUiVisibility(flags);
     }
 
     @SuppressWarnings("deprecation")

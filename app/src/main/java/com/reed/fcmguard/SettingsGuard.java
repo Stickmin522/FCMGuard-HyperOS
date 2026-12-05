@@ -35,24 +35,24 @@ public final class SettingsGuard {
                 .getBoolean(PREF_PERSISTENT_NOTIFICATION, true);
     }
 
-    public static void setProtectionEnabled(Context context, boolean enabled) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(PREF_ENABLED, enabled).apply();
-    }
-
     public static boolean hideFromRecents(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(PREF_HIDE_FROM_RECENTS, false);
     }
 
-    public static void setHideFromRecents(Context context, boolean hidden) {
+    public static void setProtectionEnabled(Context context, boolean enabled) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(PREF_HIDE_FROM_RECENTS, hidden).apply();
+                .edit().putBoolean(PREF_ENABLED, enabled).apply();
     }
 
     public static void setPersistentNotification(Context context, boolean enabled) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_PERSISTENT_NOTIFICATION, enabled).apply();
+    }
+
+    public static void setHideFromRecents(Context context, boolean hidden) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(PREF_HIDE_FROM_RECENTS, hidden).apply();
     }
 
     public static void saveConfig(Context context, String key, String requiredItem) {
@@ -74,10 +74,17 @@ public final class SettingsGuard {
     }
 
     public static boolean hasRequiredItem(Context context, String value) {
-        String required = getConfiguredRequiredItem(context);
-        if (required == null || required.trim().isEmpty() || value == null || value.trim().isEmpty()) return false;
+        return containsPackage(value, getConfiguredRequiredItem(context));
+    }
+
+    /** True when the comma-separated whitelist {@code value} contains {@code packageName}. */
+    public static boolean containsPackage(String value, String packageName) {
+        if (packageName == null || packageName.trim().isEmpty() || value == null || value.trim().isEmpty()) {
+            return false;
+        }
+        String wanted = packageName.trim();
         for (String part : value.split(",")) {
-            if (required.equals(part.trim())) return true;
+            if (wanted.equals(part.trim())) return true;
         }
         return false;
     }

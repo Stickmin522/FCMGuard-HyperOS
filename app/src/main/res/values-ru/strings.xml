@@ -6,7 +6,7 @@
     <string name="label_item">Обязательный элемент</string>
     <string name="save_configuration">Сохранить конфигурацию</string>
     <string name="grant_modify">Разрешить изменение системных настроек</string>
-    <string name="repair_now">Исправить сейчас</string>
+    <string name="protect_now">Защитить</string>
     <string name="wake_fcm">Активировать FCM</string>
     <string name="open_fcm_diag">Открыть диагностику FCM</string>
     <string name="status_title">Состояние</string>
@@ -35,14 +35,20 @@
     <string name="status_protected">Защищено</string>
     <string name="status_ready">Готово</string>
     <string name="status_attention">Требуется внимание</string>
-    <string name="status_granted">Изменение настроек: разрешено</string>
-    <string name="status_not_granted">Изменение настроек: не разрешено</string>
-    <string name="status_enabled">Автоматическая защита: включена</string>
-    <string name="status_disabled">Автоматическая защита: выключена</string>
-    <string name="present_yes">Обязательный элемент присутствует: да</string>
-    <string name="present_no">Обязательный элемент присутствует: нет</string>
-    <string name="notification_mode_foreground">Фоновый режим: foreground service</string>
-    <string name="notification_mode_quiet">Фоновый режим: тихий</string>
+    <string name="status_label_permission">Изменение настроек</string>
+    <string name="status_label_protection">Автоматическая защита</string>
+    <string name="status_label_required_item">Обязательный элемент присутствует</string>
+    <string name="status_label_background_mode">Фоновый режим</string>
+    <string name="status_value_granted">Разрешено</string>
+    <string name="status_value_not_granted">Не разрешено</string>
+    <string name="status_value_enabled">Включена</string>
+    <string name="status_value_disabled">Выключена</string>
+    <string name="status_value_yes">Да</string>
+    <string name="status_value_no">Нет</string>
+    <string name="status_value_foreground">Служба переднего плана</string>
+    <string name="status_value_quiet">Тихий</string>
+    <string name="status_label_self_whitelist">Белый список приложения</string>
+    <string name="status_label_self_autostart">Автозапуск приложения</string>
 
     <string name="saved">Конфигурация сохранена</string>
     <string name="repaired">Исправлено / защищено</string>
@@ -60,4 +66,17 @@
     <string name="notification_channel_description">Низкоприоритетное уведомление для надёжной автоматической защиты FCM</string>
     <string name="notification_active">Защита активна · по событиям</string>
     <string name="notification_repaired">Список исправлен · FCM защищён</string>
+
+    <!-- Themes (colour palettes; picker in the hero card). -->
+    <string name="theme_title">Тема</string>
+    <string name="theme_preview_hint">Превью в текущем светлом или тёмном режиме</string>
+    <string name="palette_classic">Классика</string>
+    <string name="palette_hyper_blue">Синий HyperOS</string>
+    <string name="palette_guardian_teal">Бирюзовый</string>
+    <string name="palette_indigo_dusk">Индиго</string>
+    <string name="palette_google">Google классика</string>
+    <string name="palette_sakura">Сакура</string>
+    <string name="palette_sunset_amber">Янтарь</string>
+    <string name="palette_graphite">Графит</string>
+    <string name="palette_aurora">Аврора</string>
 </resources>

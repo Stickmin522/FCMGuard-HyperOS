@@ -4,6 +4,7 @@
     <string name="fcm_apps_summary">Détecte les apps installées qui déclarent les composants FCM/GCM standard et vérifie leur état de démarrage automatique lorsque HyperOS l’expose.</string>
     <string name="scan_fcm_apps">Analyser les apps FCM</string>
     <string name="collapse_fcm_apps">Masquer la liste des apps</string>
+    <string name="scanning_fcm_apps">Analyse…</string>
     <string name="open_autostart_manager">Tout configurer dans HyperOS</string>
     <string name="fcm_apps_not_scanned">Touchez « Analyser les apps FCM » pour créer la liste locale.</string>
     <string name="fcm_apps_found">%1$d apps compatibles FCM détectées</string>
@@ -23,4 +24,7 @@
     <string name="theme_system">Système</string>
     <string name="theme_light">Clair</string>
     <string name="theme_dark">Sombre</string>
+    <string name="glass_material">Matière avancée HyperOS</string>
+    <string name="glass_material_summary">En-tête et carte d’état en verre dépoli, rendus avec le flou natif du système. Suspendu automatiquement par l’économiseur de batterie.</string>
+    <string name="glass_material_unavailable">Indisponible : ce système n’expose pas la matière avancée HyperOS (flou système).</string>
 </resources>

@@ -8,15 +8,43 @@
 
 # FCM Guard for HyperOS
 
-**一个轻量、免 Root 的 HyperOS 3 后台守护工具，用于让 Google Play 服务持续保留在小米免限制名单中，从而提升 FCM 推送可靠性。**
+**一个轻量、免 Root 的 HyperOS 3 / HyperOS 4 后台守护工具，用于让 Google Play 服务持续保留在小米免限制名单中，从而提升 FCM 推送可靠性。**
 
-**适用范围：** 中国大陆销售、运行 **HyperOS 3 中国版 ROM** 的 Xiaomi / Redmi / POCO 手机，且 Google Play 服务已经正常安装并可使用。
+**适用范围：** 中国大陆销售、运行 **HyperOS 3 或 HyperOS 4 中国版 ROM** 的 Xiaomi / Redmi / POCO 手机，且 Google Play 服务已经正常安装并可使用。
 
 <p align="center">
   <a href="https://github.com/ReedGAOOO/FCMGuard-HyperOS/releases/latest/download/FCMGuard-HyperOS.apk"><strong>直接下载最新版 APK</strong></a>
   ·
   <a href="https://github.com/ReedGAOOO/FCMGuard-HyperOS/releases/latest">查看最新 Release</a>
 </p>
+
+## 2.0 新功能
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/v2-themes.gif" width="240" alt="主题面板从主题胶囊中展开，选择樱花粉、琥珀橙时背后页面跟着换色" /></td>
+    <td align="center" width="33%"><img src="docs/images/v2-status.gif" width="240" alt="上滑时状态卡吸顶、小卡堆叠，连续甩动切换，再展开" /></td>
+    <td align="center" width="33%"><img src="docs/images/v2-dark.gif" width="240" alt="App 打开时系统切换深色模式再切回，页面淡入淡出" /></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>9 套主题，实时预览</b><br />点击 <b>主题</b> 胶囊，打开大图预览面板。选中后背后的页面淡入淡出换成新主题。</td>
+    <td valign="top"><b>状态一目了然</b><br />上滑时状态卡吸顶，小卡像通知一样叠起来，可以连续甩动切换。红色小卡点一下就能去修复。<b>立即守护</b> 就在状态右侧。</td>
+    <td valign="top"><b>浅色、深色与毛玻璃</b><br />毛玻璃头部使用系统 GPU 模糊。深浅色跟随系统并淡入淡出切换。标题中的 FCM 使用谷歌标志色。</td>
+  </tr>
+</table>
+
+<sub>以上为原生 Android 15 模拟器上的真实录屏，开启了“显示点按操作”（<code>tools/record_demos.sh</code>）。状态显示“需要处理”，是因为模拟器上没有 HyperOS 为 FCM Guard 自身提供的白名单。</sub>
+
+2.0 还包括：
+
+- **自检：** FCM Guard 自己不在免限制白名单，或自启动被关闭时，状态会变红提醒。
+- **流畅切换：** 切换主题、浅色/深色、语言和毛玻璃时整页淡入淡出，不再闪一下。
+- **底层优化：**
+  - 每次打开 App 不再让守护服务重复工作：不再重新注册监听，也不再重跑完整检查。
+  - FCM 应用扫描移出界面线程。
+  - 减少多余的窗口和 AppOps 调用。
+  - 正式包开启 R8 优化。
+- **从 1.5.x 升级：** 需要先卸载旧版。2.0 改用了新的签名密钥。
 
 ## 亮点
 
@@ -27,23 +55,25 @@
 - **常驻通知可选** — 前台模式使用可见但静音的通知渠道提升进程存活率，也可切换为静默纯后台模式。
 - **FCM App 助手** — 扫描可能依赖 Firebase/GCM 的 App；当 HyperOS 允许读取厂商 AppOps 时，会只读显示自启动状态，并在用户从系统设置返回后自动复查。
 - **原生深色模式** — 支持 跟随系统 / 浅色 / 深色，默认 **跟随系统**。
+- **9 套主题** — 经典、澎湃蓝、守护青、暮光靛、谷歌经典、樱花粉、琥珀橙、石墨、极光，均有浅色与深色版本。点击语言按钮下方的 **主题** 胶囊，会展开一个面板，可左右滑动查看每套主题的整页大预览。
 - **10 种主流语言** — 英语、简体中文、繁体中文、法语、日语、韩语、西班牙语、葡萄牙语、德语、俄语，接入 Android 原生应用语言机制。
 - **小屏适配** — 响应式布局自动检查 320–480dp 宽度，包含 Xiaomi 17 级别的 393dp profile。
 
 ## 快速使用
 
-1. 直接从 **GitHub Releases** 下载并安装最新版 APK。
-2. 打开 FCM Guard，授予 **修改系统设置** 权限。
-3. 点击一次 **立即修复**。
-4. 开启 **自动保护**。
-5. 在 HyperOS 中为 FCM Guard 开启 **自启动**，并将电池策略设为 **无限制**。
-6. 如果最看重后台可靠性，建议保持 **常驻通知** 开启。如果 Android / HyperOS 禁用了 FCM Guard 通知，App 会引导进入系统通知设置，使前台通知真正可见。
-7. 可选：使用 **FCM App 助手** 扫描可能依赖 FCM 的 App。若当前 HyperOS 允许读取自启动状态，列表会标记 已开启 / 部分开启 / 未开启 / 未知，并在你从 **在 HyperOS 中统一配置** 返回后自动重新检查；若 ROM 不允许读取，FCM Guard 会明确显示“未知 / 不可读取”，而不是猜测。
-8. 可选：点击 **打开 FCM 诊断**，进入 Google Play 服务诊断界面，检查 `mtalk.google.com:5228` 连接状态。
-9. 如果只有某个 App 仍出现通知延迟，而其他 FCM App 正常，请单独调整该 App 的后台策略。对于 **WhatsApp** 等即时通讯 App，建议设置为：**WhatsApp → 电池优化 / 省电策略 → 无限制（No restrictions）**；若系统提供自启动选项，也建议为该 App 开启 **自启动**。
-10. 为减少金融 App 的兼容风险，除非确有需要，建议保持开发者选项 / USB 调试 / 无线调试关闭。
+1. 直接从 **GitHub Releases** 下载并安装最新版 APK。从 v1.5.x 升级到 v2.0 及以后版本时，需要先卸载旧版（新版本改用了新的签名密钥）。
+2. 首次打开时，HyperOS 会弹出权限确认列表（FCM Guard 有意使用 targetSdk 22，系统会要求确认旧式权限）。请保持 **修改系统设置**（必需）和 **读取已安装应用列表**（仅 FCM App 助手扫描时使用）开启；其余项目（桌面快捷方式、锁屏显示、后台弹出界面、剪贴板、媒体音量、动作传感器、动态壁纸等）均未使用，保持关闭即可。
+3. 打开 FCM Guard。若状态卡中 **修改系统设置** 仍显示 **未授权**，点击 **授予“修改系统设置”**。
+4. 点击一次状态右侧的 **立即守护**。
+5. 开启 **自动保护**。
+6. 在 HyperOS 中为 FCM Guard 开启 **自启动**，并将电池策略设为 **无限制**。FCM Guard 会自行检查：在它进入无限制白名单（HyperOS 会把电池策略为“无限制”的应用放在这里）且自启动未被关闭之前，状态卡中的 **本应用白名单** / **本应用自启动** 小块显示为红色，状态为 **需要处理**。点击红色小块即可跳转到对应设置。
+7. 如果最看重后台可靠性，建议保持 **常驻通知** 开启。如果 Android / HyperOS 禁用了 FCM Guard 通知，App 会引导进入系统通知设置，使前台通知真正可见。
+8. 可选：使用 **FCM App 助手** 扫描可能依赖 FCM 的 App。若当前 HyperOS 允许读取自启动状态，列表会标记 已开启 / 部分开启 / 未开启 / 未知，并在你从 **在 HyperOS 中统一配置** 返回后自动重新检查；若 ROM 不允许读取，FCM Guard 会明确显示“未知 / 不可读取”，而不是猜测。
+9. 可选：点击 **打开 FCM 诊断**，进入 Google Play 服务诊断界面，检查 `mtalk.google.com:5228` 连接状态。
+10. 如果只有某个 App 仍出现通知延迟，而其他 FCM App 正常，请单独调整该 App 的后台策略。对于 **WhatsApp** 等即时通讯 App，建议设置为：**WhatsApp → 电池优化 / 省电策略 → 无限制（No restrictions）**；若系统提供自启动选项，也建议为该 App 开启 **自启动**。
+11. 为减少金融 App 的兼容风险，除非确有需要，建议保持开发者选项 / USB 调试 / 无线调试关闭。
 
-> FCM Guard 主要针对中国版 HyperOS 3：Google 服务本身可以正常使用，但 PowerKeeper / Greezer 仍可能在后台限制 GMS，造成 FCM 推送延迟或中断。
+> FCM Guard 主要针对中国版 HyperOS 3 和 HyperOS 4：Google 服务本身可以正常使用，但 PowerKeeper / Greezer 仍可能在后台限制 GMS，造成 FCM 推送延迟或中断。
 
 ---
 
@@ -139,6 +169,9 @@ FCM Guard 保护的是 **Google Play 服务 / FCM 传输层**，但不会绕过 
 ## 外观、语言与屏幕适配
 
 - 跟随系统 / 浅色 / 深色三种外观模式。
+- 主题：点击头部的 **主题**。面板从胶囊中展开，选择后保持打开以便对比，点击面板外或按返回键收起。每套主题的浅色和深色版本都做过对比度检查（文字达到 WCAG AA），由 `tools/gen_palettes.py` 从 `tools/palettes.json` 生成。
+- 切换主题、浅色/深色、语言和毛玻璃时整页淡入淡出，不再闪一下：切换前截取一次页面，叠在新页面上渐隐（系统关闭动画时跳过）。
+- 毛玻璃头部与状态卡：Android 12+ 上使用系统 GPU 模糊（`RenderEffect`，不截图、不做 CPU 模糊）。遵循 HyperOS 高级材质的机型分级，省电模式下自动暂停，可在 **外观** 中关闭，其他情况保持原有的不透明样式。
 - 10 种原生 App 语言：英语、简中、繁中、法语、日语、韩语、西班牙语、葡萄牙语、德语、俄语。
 - compact 与较大宽度分别使用响应式资源参数。
 - CI 自动检查 320、360、393、411、430、480dp 宽度，包括 Hero / Status overlap 与同心圆角几何关系。
@@ -166,7 +199,11 @@ FCM Guard 是独立实现，设计重点是无需 Shizuku / Root、权限尽量�
 
 ## 构建
 
-GitHub Actions 会自动检查响应式布局并构建签名后的 debug APK。push 到 `main` 时还会自动创建 / 更新对应版本的 GitHub Release；feature branch 可先进行构建验证，再合并发布。
+GitHub Actions 会自动检查响应式布局并构建经 R8 优化、已签名的 release APK。push 到 `main` 时还会自动创建 / 更新对应版本的 GitHub Release；feature branch 可先进行构建验证，再合并发布。
+
+需要先测试再转正时，在 Actions 中手动运行 **Build APK**（Run workflow），选择对应分支并勾选 **Publish this build as a GitHub pre-release**。该版本会以预发布版（pre-release）发布，GitHub 不会把预发布版标记为 Latest，下方固定下载地址仍提供当前稳定版。之后合并到 `main` 时，预发布版会被正式版替换。
+
+签名密钥从仓库 Secrets（`SIGNING_KEYSTORE_BASE64`、`SIGNING_KEYSTORE_PASSWORD`、`SIGNING_KEY_ALIAS`，可选 `SIGNING_KEY_PASSWORD`）读取，生成方法见英文 README 的 *Release signing*。未配置时 `main` 会拒绝发布，以免用户因签名不一致而无法覆盖升级。
 
 手机用户建议直接使用固定最新版地址：
 

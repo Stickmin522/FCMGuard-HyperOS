@@ -4,6 +4,7 @@
     <string name="fcm_apps_summary">표준 FCM/GCM 수신 구성요소를 선언한 설치 앱을 감지하고 HyperOS가 허용하는 경우 자동 시작 상태도 확인합니다.</string>
     <string name="scan_fcm_apps">FCM 앱 검색</string>
     <string name="collapse_fcm_apps">앱 목록 접기</string>
+    <string name="scanning_fcm_apps">검색 중…</string>
     <string name="open_autostart_manager">HyperOS에서 일괄 설정</string>
     <string name="fcm_apps_not_scanned">‘FCM 앱 검색’을 눌러 로컬 목록을 만드세요.</string>
     <string name="fcm_apps_found">FCM 지원 앱 %1$d개 감지됨</string>
@@ -23,4 +24,7 @@
     <string name="theme_system">시스템</string>
     <string name="theme_light">라이트</string>
     <string name="theme_dark">다크</string>
+    <string name="glass_material">HyperOS 고급 머티리얼</string>
+    <string name="glass_material_summary">시스템 기본 블러로 헤더와 상태 카드를 반투명 유리처럼 표시합니다. 절전 모드에서는 자동으로 일시 중지됩니다.</string>
+    <string name="glass_material_unavailable">사용할 수 없음: 이 시스템은 HyperOS 고급 머티리얼(시스템 블러)을 제공하지 않습니다.</string>
 </resources>

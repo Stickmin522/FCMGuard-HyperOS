@@ -6,7 +6,7 @@
     <string name="label_item">Required item</string>
     <string name="save_configuration">Save configuration</string>
     <string name="grant_modify">Grant Modify system settings</string>
-    <string name="repair_now">Repair now</string>
+    <string name="protect_now">Protect now</string>
     <string name="wake_fcm">Wake FCM now</string>
     <string name="open_fcm_diag">Open FCM diagnostics</string>
     <string name="status_title">Status</string>
@@ -35,14 +35,20 @@
     <string name="status_protected">Protected</string>
     <string name="status_ready">Ready</string>
     <string name="status_attention">Needs attention</string>
-    <string name="status_granted">Modify settings: granted</string>
-    <string name="status_not_granted">Modify settings: not granted</string>
-    <string name="status_enabled">Automatic protection: enabled</string>
-    <string name="status_disabled">Automatic protection: disabled</string>
-    <string name="present_yes">Required item present: yes</string>
-    <string name="present_no">Required item present: no</string>
-    <string name="notification_mode_foreground">Background mode: foreground service</string>
-    <string name="notification_mode_quiet">Background mode: quiet background-only</string>
+    <string name="status_label_permission">Modify settings</string>
+    <string name="status_label_protection">Automatic protection</string>
+    <string name="status_label_required_item">Required item present</string>
+    <string name="status_label_background_mode">Background mode</string>
+    <string name="status_value_granted">Granted</string>
+    <string name="status_value_not_granted">Not granted</string>
+    <string name="status_value_enabled">Enabled</string>
+    <string name="status_value_disabled">Disabled</string>
+    <string name="status_value_yes">Yes</string>
+    <string name="status_value_no">No</string>
+    <string name="status_value_foreground">Foreground service</string>
+    <string name="status_value_quiet">Background only</string>
+    <string name="status_label_self_whitelist">FCM Guard whitelist</string>
+    <string name="status_label_self_autostart">FCM Guard autostart</string>
 
     <string name="saved">Configuration saved</string>
     <string name="repaired">Repaired / protected</string>
@@ -60,4 +66,17 @@
     <string name="notification_channel_description">Low-priority notification used to keep automatic FCM protection reliable</string>
     <string name="notification_active">Protection active · event-driven</string>
     <string name="notification_repaired">Whitelist repaired · FCM protected</string>
+
+    <!-- Themes (colour palettes; picker in the hero card). -->
+    <string name="theme_title">Theme</string>
+    <string name="theme_preview_hint">Previews follow the current light or dark mode</string>
+    <string name="palette_classic">Classic</string>
+    <string name="palette_hyper_blue">HyperOS Blue</string>
+    <string name="palette_guardian_teal">Guardian Teal</string>
+    <string name="palette_indigo_dusk">Indigo Dusk</string>
+    <string name="palette_google">Google Classic</string>
+    <string name="palette_sakura">Sakura</string>
+    <string name="palette_sunset_amber">Sunset Amber</string>
+    <string name="palette_graphite">Graphite</string>
+    <string name="palette_aurora">Aurora</string>
 </resources>

@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Build;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -26,6 +27,7 @@ public final class CollapsingStatusCard extends LinearLayout {
     private int detailsChildIndex = -1;
     private View detailsPanel;
     private View currentValuePanel;
+    private GlassBlur glassBlur;
 
     public CollapsingStatusCard(Context context) {
         super(context);
@@ -50,11 +52,11 @@ public final class CollapsingStatusCard extends LinearLayout {
         strokeWidthPx = getResources().getDisplayMetrics().density;
 
         fillPaint.setStyle(Paint.Style.FILL);
-        fillPaint.setColor(getResources().getColor(R.color.surface));
+        fillPaint.setColor(AppColors.get(getContext(), R.attr.pal_surface));
 
         strokePaint.setStyle(Paint.Style.STROKE);
         strokePaint.setStrokeWidth(strokeWidthPx);
-        strokePaint.setColor(getResources().getColor(R.color.floating_border));
+        strokePaint.setColor(AppColors.get(getContext(), R.attr.pal_floating_border));
 
         setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline outline) {
@@ -77,6 +79,34 @@ public final class CollapsingStatusCard extends LinearLayout {
     }
 
     /**
+     * Turns the card into frosted glass: the views behind it ({@code sources}, in
+     * {@code root} coordinates) are blurred by the system and shown through a
+     * translucent fill. Geometry, outline and the whitelist clip are unchanged.
+     */
+    void enableGlass(View root, float radiusPx, int baseColor, View... sources) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        releaseGlass();
+        glassBlur = new GlassBlur(this, root, radiusPx, baseColor, sources);
+        applySurfaceColors(true);
+    }
+
+    void disableGlass() {
+        releaseGlass();
+        applySurfaceColors(false);
+    }
+
+    private void releaseGlass() {
+        if (glassBlur != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) glassBlur.release();
+        glassBlur = null;
+    }
+
+    private void applySurfaceColors(boolean glass) {
+        fillPaint.setColor(AppColors.get(getContext(), glass ? R.attr.pal_glass_surface : R.attr.pal_surface));
+        strokePaint.setColor(AppColors.get(getContext(), glass ? R.attr.pal_glass_border : R.attr.pal_floating_border));
+        invalidate();
+    }
+
+    /**
      * Sets the visible bottom edge in this view's local coordinates. The measured
      * height intentionally remains unchanged so ScrollView geometry never jumps.
      */
@@ -90,6 +120,11 @@ public final class CollapsingStatusCard extends LinearLayout {
         visualBottomPx = clamped;
         invalidate();
         invalidateOutline();
+    }
+
+    /** Visible lower edge in this view's coordinates (the card is drawn and clipped to it). */
+    float visualBottom() {
+        return resolveVisualBottom();
     }
 
     private float resolveVisualBottom() {
@@ -110,6 +145,9 @@ public final class CollapsingStatusCard extends LinearLayout {
 
     @Override protected void onDraw(Canvas canvas) {
         float bottom = resolveVisualBottom();
+        if (glassBlur != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            glassBlur.draw(canvas, getWidth(), (int) Math.ceil(bottom), radiusPx);
+        }
         if (getWidth() > 0 && bottom > 0f) {
             float halfStroke = strokeWidthPx / 2f;
             surfaceRect.set(
@@ -122,6 +160,17 @@ public final class CollapsingStatusCard extends LinearLayout {
             canvas.drawRoundRect(surfaceRect, radiusPx, radiusPx, strokePaint);
         }
         super.onDraw(canvas);
+    }
+
+    /**
+     * Nothing inside the card may draw below its visible lower edge: once the tile rows
+     * stack, the card ends above the laid-out bottom of its panels.
+     */
+    @Override protected void dispatchDraw(Canvas canvas) {
+        int save = canvas.save();
+        canvas.clipRect(0f, 0f, getWidth(), resolveVisualBottom());
+        super.dispatchDraw(canvas);
+        canvas.restoreToCount(save);
     }
 
     /**

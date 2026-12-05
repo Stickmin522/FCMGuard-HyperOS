@@ -3,19 +3,30 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
+    android:background="?attr/pal_bg"
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <!-- No background here: the root already paints ?attr/pal_bg over the same area. -->
     <ScrollView
         android:id="@+id/scroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true"
-        android:clipToPadding="false"
-        android:background="@color/bg">
+        android:clipToPadding="false">
         <include layout="@layout/dashboard_scroll_content" />
     </ScrollView>
+
+    <!--
+      Band behind the fixed header (frosted glass, or the page colour when glass is off).
+      Its bottom edge is a gradient, so content scrolling up fades out instead of being
+      cut off. It spans the dashboard; StickyDashboardLayout sets how far down it draws
+      (bottom of the docked status card + fade).
+    -->
+    <com.reed.fcmguard.GlassBackdropView
+        android:id="@+id/headerBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
     <FrameLayout
         android:id="@+id/stickyHeader"
@@ -39,6 +50,7 @@
             android:paddingBottom="56dp">
 
             <LinearLayout
+                android:id="@+id/heroContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
@@ -49,23 +61,33 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name" android:textColor="@color/text_primary" android:textSize="@dimen/hero_title_size" android:textStyle="bold" />
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/subtitle" android:textColor="@color/text_secondary" android:textSize="@dimen/hero_subtitle_size" android:maxLines="2" android:ellipsize="end" android:paddingTop="3dp" />
+                    <TextView android:id="@+id/heroTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name" android:textColor="?attr/pal_text_primary" android:textSize="@dimen/hero_title_size" android:textStyle="bold" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/subtitle" android:textColor="?attr/pal_text_secondary" android:textSize="@dimen/hero_subtitle_size" android:maxLines="2" android:ellipsize="end" android:paddingTop="3dp" />
                 </LinearLayout>
 
-                <Button
-                    android:id="@+id/languageButton"
+                <!--
+                  Two stacked capsules: globe + current language name (text set from code),
+                  and the theme picker (ThemePanel grows out of it).
+                -->
+                <LinearLayout
+                    android:id="@+id/heroActions"
                     android:layout_width="@dimen/language_button_width"
-                    android:layout_height="@dimen/language_button_height"
+                    android:layout_height="wrap_content"
                     android:layout_marginLeft="@dimen/language_button_margin_start"
-                    android:background="@drawable/hero_pill_bg"
-                    android:text="Language"
-                    android:textAllCaps="false"
-                    android:textColor="@color/blue"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:elevation="0dp"
-                    android:stateListAnimator="@null" />
+                    android:orientation="vertical">
+
+                    <Button
+                        android:id="@+id/languageButton"
+                        style="@style/HeroCapsule"
+                        android:drawableLeft="@drawable/ic_language" />
+
+                    <Button
+                        android:id="@+id/themeButton"
+                        style="@style/HeroCapsule"
+                        android:layout_marginTop="@dimen/hero_capsule_gap"
+                        android:drawableLeft="@drawable/ic_palette"
+                        android:text="@string/theme_title" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
@@ -89,8 +111,15 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingBottom="10dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/status_title" android:textColor="@color/text_secondary" android:textSize="11sp" android:textStyle="bold" />
-                <TextView android:id="@+id/statusHeadline" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/status_ready" android:textColor="@color/green" android:textSize="25sp" android:textStyle="bold" android:paddingTop="2dp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/status_title" android:textColor="?attr/pal_text_secondary" android:textSize="11sp" android:textStyle="bold" />
+                <!--
+                  Headline with the main action on its right. The headline shrinks (Android 8+)
+                  to stay on one line beside the button in longer languages.
+                -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="2dp">
+                    <TextView android:id="@+id/statusHeadline" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/status_ready" android:textColor="?attr/pal_green" android:textSize="25sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="25sp" android:autoSizeStepGranularity="1sp" android:drawablePadding="8dp" android:gravity="center_vertical" />
+                    <Button android:id="@+id/protectNowBtn" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginLeft="8dp" android:minWidth="0dp" android:minHeight="0dp" android:paddingLeft="13dp" android:paddingRight="15dp" android:drawableLeft="@drawable/ic_shield_check" android:drawablePadding="6dp" android:text="@string/protect_now" android:textAllCaps="false" android:textColor="?attr/pal_button_tonal_text" android:textSize="13.5sp" android:textStyle="bold" android:singleLine="true" android:background="@drawable/tonal_button_bg" android:elevation="0dp" android:stateListAnimator="@null" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
@@ -98,10 +127,38 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:background="@drawable/status_header_bg"
                 android:paddingTop="2dp"
                 android:paddingBottom="2dp">
-                <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" android:textSize="13sp" android:lineSpacingExtra="2dp" />
+                <TextView android:id="@+id/statusMessage" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="?attr/pal_text_secondary" android:textSize="13sp" android:paddingBottom="2dp" android:visibility="gone" />
+                <!--
+                  Status tiles in two independent columns, filled most severe first row by row
+                  (1 2 / 3 4 / 5 6). While the card collapses, each column stacks behind its
+                  first tile; once stacked, each column is swiped and cycled on its own.
+                -->
+                <com.reed.fcmguard.StatusTileColumns
+                    android:id="@+id/statusTileColumns"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal"
+                    android:baselineAligned="false"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+                    <com.reed.fcmguard.StatusTileStack android:id="@+id/statusTileStackLeft" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:clipChildren="false" android:clipToPadding="false">
+                        <include android:id="@+id/statusTile1" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                        <include android:id="@+id/statusTile3" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" />
+                        <include android:id="@+id/statusTile5" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" />
+                    </com.reed.fcmguard.StatusTileStack>
+                    <Space android:layout_width="6dp" android:layout_height="1dp" />
+                    <com.reed.fcmguard.StatusTileStack android:id="@+id/statusTileStackRight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:clipChildren="false" android:clipToPadding="false">
+                        <include android:id="@+id/statusTile2" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" />
+                        <include android:id="@+id/statusTile4" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" />
+                        <include android:id="@+id/statusTile6" layout="@layout/status_tile" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" />
+                    </com.reed.fcmguard.StatusTileStack>
+                </com.reed.fcmguard.StatusTileColumns>
             </LinearLayout>
 
             <LinearLayout
@@ -111,8 +168,8 @@
                 android:orientation="vertical"
                 android:background="@drawable/tonal_bg"
                 android:layout_marginTop="13dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/current_value_title" android:textColor="@color/text_secondary" android:textSize="10sp" android:textStyle="bold" />
-                <TextView android:id="@+id/currentValueText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:textSize="12sp" android:fontFamily="monospace" android:textIsSelectable="true" android:paddingTop="4dp" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/current_value_title" android:textColor="?attr/pal_text_secondary" android:textSize="10sp" android:textStyle="bold" />
+                <TextView android:id="@+id/currentValueText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="?attr/pal_text_primary" android:textSize="12.5sp" android:lineSpacingExtra="2dp" android:textIsSelectable="true" android:paddingTop="4dp" />
             </LinearLayout>
         </com.reed.fcmguard.CollapsingStatusCard>
     </FrameLayout>

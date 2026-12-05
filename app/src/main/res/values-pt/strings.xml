@@ -6,7 +6,7 @@
     <string name="label_item">Item obrigatório</string>
     <string name="save_configuration">Guardar configuração</string>
     <string name="grant_modify">Permitir alterar definições do sistema</string>
-    <string name="repair_now">Reparar agora</string>
+    <string name="protect_now">Proteger</string>
     <string name="wake_fcm">Ativar FCM agora</string>
     <string name="open_fcm_diag">Abrir diagnóstico FCM</string>
     <string name="status_title">Estado</string>
@@ -35,14 +35,20 @@
     <string name="status_protected">Protegido</string>
     <string name="status_ready">Pronto</string>
     <string name="status_attention">Requer atenção</string>
-    <string name="status_granted">Alterar definições: permitido</string>
-    <string name="status_not_granted">Alterar definições: não permitido</string>
-    <string name="status_enabled">Proteção automática: ativada</string>
-    <string name="status_disabled">Proteção automática: desativada</string>
-    <string name="present_yes">Item obrigatório presente: sim</string>
-    <string name="present_no">Item obrigatório presente: não</string>
-    <string name="notification_mode_foreground">Modo em segundo plano: serviço em primeiro plano</string>
-    <string name="notification_mode_quiet">Modo em segundo plano: silencioso</string>
+    <string name="status_label_permission">Alterar definições</string>
+    <string name="status_label_protection">Proteção automática</string>
+    <string name="status_label_required_item">Item obrigatório presente</string>
+    <string name="status_label_background_mode">Modo em segundo plano</string>
+    <string name="status_value_granted">Permitido</string>
+    <string name="status_value_not_granted">Não permitido</string>
+    <string name="status_value_enabled">Ativada</string>
+    <string name="status_value_disabled">Desativada</string>
+    <string name="status_value_yes">Sim</string>
+    <string name="status_value_no">Não</string>
+    <string name="status_value_foreground">Serviço em primeiro plano</string>
+    <string name="status_value_quiet">Silencioso</string>
+    <string name="status_label_self_whitelist">Lista branca da app</string>
+    <string name="status_label_self_autostart">Início automático da app</string>
 
     <string name="saved">Configuração guardada</string>
     <string name="repaired">Reparado / protegido</string>
@@ -60,4 +66,17 @@
     <string name="notification_channel_description">Notificação de baixa prioridade usada para manter fiável a proteção FCM automática</string>
     <string name="notification_active">Proteção ativa · baseada em eventos</string>
     <string name="notification_repaired">Lista reparada · FCM protegido</string>
+
+    <!-- Themes (colour palettes; picker in the hero card). -->
+    <string name="theme_title">Tema</string>
+    <string name="theme_preview_hint">As prévias seguem o modo claro ou escuro atual</string>
+    <string name="palette_classic">Clássico</string>
+    <string name="palette_hyper_blue">Azul HyperOS</string>
+    <string name="palette_guardian_teal">Verde-azulado</string>
+    <string name="palette_indigo_dusk">Índigo</string>
+    <string name="palette_google">Google clássico</string>
+    <string name="palette_sakura">Sakura</string>
+    <string name="palette_sunset_amber">Âmbar</string>
+    <string name="palette_graphite">Grafite</string>
+    <string name="palette_aurora">Aurora</string>
 </resources>

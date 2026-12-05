@@ -16,11 +16,20 @@
 
     <!-- Slightly stronger alpha in dark mode keeps the accent chips legible. -->
     <color name="status_value_blue_bg">#338AB4F8</color>
+    <!-- Accent-tinted secondary button (Protect now); label kept at 4.5:1 or more. -->
+    <color name="button_tonal">#338AB4F8</color>
+    <color name="button_tonal_text">#8AB4F8</color>
     <color name="status_value_green_bg">#3381C995</color>
     <color name="status_value_yellow_bg">#33FDD663</color>
     <color name="status_value_red_bg">#33F28B82</color>
     <color name="status_value_purple_bg">#33C58AF9</color>
     <color name="status_value_neutral_bg">#26FFFFFF</color>
+
+    <!-- Dark tints already pass WCAG AA with the regular accent colors. -->
+    <color name="badge_text_green">#81C995</color>
+    <color name="badge_text_yellow">#FDD663</color>
+    <color name="badge_text_red">#F28B82</color>
+    <color name="badge_text_neutral">#AAB0B8</color>
 
     <color name="hero_start">#272337</color>
     <color name="hero_center">#242435</color>
@@ -31,4 +40,22 @@
     <color name="primary_pressed">#2C5BAE</color>
     <color name="primary_disabled">#45556E</color>
     <color name="secondary_pressed">#303640</color>
+
+    <!-- Frosted glass, dark variants. -->
+    <color name="glass_header">#B80F1115</color>
+    <color name="glass_surface">#9E181B20</color>
+    <color name="glass_border">#26FFFFFF</color>
+    <color name="glass_tonal">#14FFFFFF</color>
+    <color name="hero_start_glass">#99272337</color>
+    <color name="hero_center_glass">#99242435</color>
+    <color name="hero_end_glass">#991B2838</color>
+
+    <!-- Controls -->
+    <color name="ripple_on_primary">#33FFFFFF</color>
+    <color name="ripple_neutral">#29FFFFFF</color>
+    <color name="switch_track_off">#3A3F47</color>
+    <color name="switch_track_disabled">#2A2E35</color>
+    <color name="switch_thumb">#F1F3F4</color>
+    <color name="switch_thumb_ring">#33000000</color>
+    <color name="segment_selected">#353B44</color>
 </resources>
